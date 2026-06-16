@@ -1,0 +1,29 @@
+# Lightweight dependencies for ZERO-INFRA local dev mode:
+#   DATABASE_URL=sqlite  +  EMBEDDING_PROVIDER=hash  +  LLM_PROVIDER=echo
+# Excludes sentence-transformers/torch (huge) and psycopg (SQLite is built in).
+# For the full stack (pgvector + real models) use requirements.txt + Docker.
+
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+pydantic==2.10.4
+pydantic-settings==2.7.1
+email-validator==2.2.0
+
+sqlalchemy==2.0.36
+pgvector==0.3.6            # provides the Vector type referenced by the ORM model
+
+passlib[bcrypt]==1.7.4
+bcrypt==4.2.1
+python-jose[cryptography]==3.3.0
+
+langchain-text-splitters==0.3.4
+pypdf==5.1.0
+python-docx==1.1.2
+
+tenacity==9.0.0
+
+pytest==8.3.4
+pytest-asyncio==0.25.0
+httpx==0.28.1

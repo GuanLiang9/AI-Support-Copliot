@@ -1,6 +1,7 @@
 """Document and chunk data access (including pgvector similarity search)."""
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 
@@ -9,6 +10,18 @@ from sqlalchemy.orm import Session
 
 from app.models.document import Document, DocumentChunk
 from app.repositories.base import BaseRepository
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    """Cosine similarity in [-1, 1]; 0 for a zero/empty vector."""
+    if not a or not b:
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0 or nb == 0:
+        return 0.0
+    return dot / (na * nb)
 
 
 @dataclass(slots=True)
@@ -51,10 +64,17 @@ class ChunkRepository(BaseRepository[DocumentChunk]):
     ) -> list[ScoredChunk]:
         """Return the ``top_k`` most similar chunks above ``min_score``.
 
-        Uses pgvector's cosine distance operator ``<=>``. Cosine similarity is
-        ``1 - distance``; we filter on the similarity threshold in Python after
-        fetching the ordered candidates.
+        On PostgreSQL this uses pgvector's HNSW-indexed cosine distance operator
+        ``<=>``. On other dialects (SQLite local-dev mode) it falls back to an
+        in-Python cosine over all chunks — fine for small dev datasets.
         """
+        if self.db.get_bind().dialect.name == "postgresql":
+            return self._search_pgvector(query_embedding, top_k, min_score)
+        return self._search_python(query_embedding, top_k, min_score)
+
+    def _search_pgvector(
+        self, query_embedding: list[float], top_k: int, min_score: float
+    ) -> list[ScoredChunk]:
         distance = DocumentChunk.embedding.cosine_distance(query_embedding)
         stmt = (
             select(DocumentChunk, distance.label("distance"))
@@ -68,3 +88,15 @@ class ChunkRepository(BaseRepository[DocumentChunk]):
             if score >= min_score:
                 results.append(ScoredChunk(chunk=chunk, score=score))
         return results
+
+    def _search_python(
+        self, query_embedding: list[float], top_k: int, min_score: float
+    ) -> list[ScoredChunk]:
+        chunks = list(self.db.scalars(select(DocumentChunk)).all())
+        scored = [
+            ScoredChunk(chunk=chunk, score=_cosine(query_embedding, chunk.embedding))
+            for chunk in chunks
+        ]
+        scored = [s for s in scored if s.score >= min_score]
+        scored.sort(key=lambda s: s.score, reverse=True)
+        return scored[:top_k]

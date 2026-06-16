@@ -89,7 +89,9 @@ def reindex_document(
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(
     document_id: uuid.UUID, db: DbSession, admin: AdminUser, request: Request
-) -> None:
+):
+    # No return annotation: a 204 response must not declare a response body,
+    # and FastAPI treats a `-> None` annotation as a (truthy) response model.
     DocumentService(db).delete(document_id)
     AuditService(db).record(
         action="document_delete",

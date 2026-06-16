@@ -43,4 +43,8 @@ def get_embedding_provider() -> EmbeddingProvider:
         from app.providers.openai_embeddings import OpenAIEmbeddingProvider
 
         return OpenAIEmbeddingProvider()
+    if provider == "hash":
+        from app.providers.hash_embeddings import HashEmbeddingProvider
+
+        return HashEmbeddingProvider()
     raise ProviderError(f"Unknown embedding provider: {provider}")

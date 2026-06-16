@@ -18,8 +18,16 @@ htmlcov/
 
 # Data / uploads / models
 /data/
+backend/data/
 uploads/
 *.sqlite3
+*.db
+dev.db
+
+# Local dev runtime artifacts
+*.log
+backend.log
+frontend.log
 
 # IDE / OS
 .idea/

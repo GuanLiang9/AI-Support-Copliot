@@ -7,6 +7,7 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    JSON,
     DateTime,
     Enum,
     ForeignKey,
@@ -67,8 +68,12 @@ class DocumentChunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     token_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Dimension is environment-driven so the column matches the active model.
+    # On PostgreSQL this is a real pgvector column (HNSW-indexed); on other
+    # dialects (e.g. SQLite for local dev) it falls back to a JSON array, with
+    # similarity computed in Python. See ChunkRepository.search_similar.
     embedding: Mapped[list[float]] = mapped_column(
-        Vector(settings.embedding_dim), nullable=False
+        Vector(settings.embedding_dim).with_variant(JSON(), "sqlite"),
+        nullable=False,
     )
 
     document: Mapped["Document"] = relationship(back_populates="chunks")

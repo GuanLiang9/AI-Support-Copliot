@@ -63,10 +63,19 @@ def _seed_admin() -> None:
 
 
 def init_db() -> None:
-    """Idempotently initialize the database."""
-    _enable_pgvector()
+    """Idempotently initialize the database.
+
+    pgvector-specific steps (extension + HNSW index) are skipped on non-Postgres
+    dialects so the same code path also works in SQLite local-dev mode.
+    """
+    is_postgres = engine.dialect.name == "postgresql"
+    if is_postgres:
+        _enable_pgvector()
     Base.metadata.create_all(bind=engine)
-    _create_vector_index()
+    if is_postgres:
+        _create_vector_index()
+    else:
+        logger.info("Non-Postgres dialect (%s): skipping pgvector setup", engine.dialect.name)
     _seed_admin()
     logger.info("Database initialization complete")
 

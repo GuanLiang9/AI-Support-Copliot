@@ -151,6 +151,32 @@ pipeline runs end-to-end with a deterministic stub responder.
 
 See the full [Deployment Guide](docs/09-deployment-guide.md).
 
+### 🪶 Local dev — no Docker, no Postgres, no API key
+
+For a zero-infra run on a bare machine (handy for a quick look or on a locked-down host),
+the app supports a fully self-contained dev mode: **SQLite** instead of pgvector, a
+torch-free **hash** embedding provider, and the **echo** LLM. The full pipeline (auth →
+upload → chunk → embed → retrieve → cite → stream) runs unchanged.
+
+```bash
+python -m venv .venv && . .venv/Scripts/activate    # Windows; use bin/activate on *nix
+pip install -r backend/requirements-dev.txt -r frontend/requirements.txt
+
+# backend/.env  (minimal)
+#   JWT_SECRET_KEY=<openssl rand -hex 32>
+#   DATABASE_URL=sqlite:///./dev.db
+#   LLM_PROVIDER=echo
+#   EMBEDDING_PROVIDER=hash
+#   EMBEDDING_DIM=256
+#   RETRIEVAL_MIN_SCORE=0.0
+
+cd backend && uvicorn app.main:app --port 8000          # API  → :8000/docs
+cd frontend && streamlit run app.py --server.port 8501  # UI   → :8501
+```
+
+Hash embeddings capture only lexical overlap (good enough to demo retrieval); switch
+`EMBEDDING_PROVIDER=local` + a real `LLM_PROVIDER` for production-quality answers.
+
 ---
 
 ## 🧪 Tests

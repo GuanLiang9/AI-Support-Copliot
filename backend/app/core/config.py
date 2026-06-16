@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     # OpenRouter has no usable embeddings endpoint, so we default to a local,
     # zero-cost sentence-transformers model. Swap to "openai" + a key to use
     # text-embedding-3-large (set embedding_dim=3072 accordingly).
-    embedding_provider: Literal["local", "openai"] = "local"
+    embedding_provider: Literal["local", "openai", "hash"] = "local"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dim: int = 384
     openai_api_key: str = Field(default="")

@@ -19,25 +19,36 @@ flowchart TB
         D[Dependencies: auth, roles, db]
         S[Services]
         RP[Repositories]
-        P[Providers]
+        P[Provider factory]
+        LLMP{{LLMProvider}}
+        EMBP{{EmbeddingProvider}}
         RG[RAG components]
     end
 
-    subgraph Data["Data tier"]
-        DB[(PostgreSQL + pgvector)]
-        UP[(Upload volume)]
+    subgraph Data["Data tier — dialect-aware"]
+        PG[(PostgreSQL + pgvector<br/>Vector col + HNSW)]
+        SQ[(SQLite — local dev<br/>JSON col + Python cosine)]
+        UP[(Upload volume / object store)]
     end
 
-    EXT[(OpenRouter — LLM)]
+    EXT[(OpenRouter — chat LLM)]
 
     V --> AC -->|HTTPS REST + NDJSON| R
     R --> D --> S
-    S --> RP --> DB
+    S --> RP --> PG
+    RP -.local dev.-> SQ
     S --> RG --> P
-    P -->|chat completions| EXT
-    P -->|embeddings: local| DB
+    P --> LLMP
+    P --> EMBP
+    LLMP -->|openrouter / echo| EXT
+    EMBP -->|local ST / openai / hash| PG
     S -->|store files| UP
 ```
+
+> The **Provider factory** selects concrete implementations from config (Strategy pattern):
+> chat = `openrouter` | `echo`; embeddings = `local` (sentence-transformers) | `openai` |
+> `hash` (torch-free, for local dev). Storage is **dialect-aware** — real pgvector + HNSW on
+> PostgreSQL, a JSON column + in-Python cosine on SQLite for the zero-infra local mode.
 
 ## Clean Architecture layering
 Dependencies point **inward**. Outer layers depend on inner abstractions, never the reverse.

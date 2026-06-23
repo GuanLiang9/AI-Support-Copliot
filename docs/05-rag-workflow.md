@@ -10,17 +10,20 @@ flowchart TD
     subgraph Ingestion["Ingestion (offline, per document)"]
         A[Upload PDF/DOCX/TXT] --> B[Extract Text]
         B --> C[Chunk Text<br/>RecursiveCharacterTextSplitter]
-        C --> D[Generate Embeddings<br/>sentence-transformers]
-        D --> E[(Store chunks + vectors<br/>pgvector)]
+        C --> D[Generate Embeddings<br/>local ST / openai / hash]
+        D --> E[(Store chunks + vectors<br/>pgvector | SQLite JSON)]
     end
     subgraph Query["Query (online, per question)"]
-        Q[User question] --> F[Embed query]
-        F --> G[Cosine top-k search<br/>HNSW index]
+        Q[User question] --> F[Embed query<br/>same provider]
+        F --> G{DB dialect?}
         E --> G
-        G --> H{Any chunk ≥ min_score?}
+        G -- postgresql --> G1[pgvector cosine<br/>HNSW: embedding &lt;=&gt; q]
+        G -- sqlite --> G2[in-Python cosine<br/>over all chunks]
+        G1 --> H{Any chunk ≥ min_score?}
+        G2 --> H
         H -- no --> I[Grounded 'I don't know' prompt]
         H -- yes --> J[Assemble numbered CONTEXT prompt]
-        I --> K[LLM generates streamed answer]
+        I --> K[LLM generates streamed answer<br/>openrouter / echo]
         J --> K
         K --> L[Answer + citations]
     end
@@ -39,24 +42,30 @@ configurable `CHUNK_SIZE` (default 1000) and `CHUNK_OVERLAP` (default 150). Over
 context that would otherwise be severed at a boundary. Each chunk gets an index and an
 estimated token count.
 
-### 3. Embedding — `providers/local_embeddings.py`
-Chunks are embedded in batches (default 64) using `all-MiniLM-L6-v2` (384-dim, L2-normalized).
-Normalized vectors make cosine similarity equivalent to a dot product. The provider validates
-that the model's dimension matches `EMBEDDING_DIM`.
+### 3. Embedding — `providers/` (selected by the factory)
+Chunks are embedded in batches (default 64) by the configured `EmbeddingProvider`:
+- **`local`** (default) — `all-MiniLM-L6-v2` (384-dim, L2-normalized) via sentence-transformers.
+- **`openai`** — e.g. `text-embedding-3-large` (3072-dim) for higher quality.
+- **`hash`** — torch-free hashing-trick vectors for zero-dependency local dev.
+
+Normalized vectors make cosine similarity equivalent to a dot product. The local provider
+validates that the model's dimension matches `EMBEDDING_DIM`.
 
 ### 4. Storage — `repositories/document_repository.py`
-Chunks + vectors are bulk-inserted into `document_chunks`. The HNSW index on `embedding`
-(`vector_cosine_ops`) enables fast approximate nearest-neighbour search.
+Chunks + vectors are bulk-inserted into `document_chunks`. On PostgreSQL the `embedding` column
+is a real `pgvector` type with an **HNSW** index (`vector_cosine_ops`); on SQLite (local dev) it
+is stored as a JSON array (see `models/document.py` `with_variant`).
 
-### 5. Retrieval — `rag/retriever.py`
-The query is embedded with the **same** model, then `ChunkRepository.search_similar` runs:
-```sql
-SELECT *, embedding <=> :q AS distance
-FROM document_chunks
-ORDER BY distance
-LIMIT :top_k;
-```
-Cosine similarity = `1 - distance`. Chunks below `RETRIEVAL_MIN_SCORE` are dropped.
+### 5. Retrieval — `rag/retriever.py` + `ChunkRepository.search_similar`
+The query is embedded with the **same** provider, then retrieval branches on the DB dialect:
+- **PostgreSQL** — pgvector's indexed cosine operator:
+  ```sql
+  SELECT *, embedding <=> :q AS distance
+  FROM document_chunks ORDER BY distance LIMIT :top_k;
+  ```
+- **SQLite (dev)** — loads chunks and computes cosine in Python (`_search_python`).
+
+Either way, cosine similarity = `1 - distance`; chunks below `RETRIEVAL_MIN_SCORE` are dropped.
 
 ### 6. Generation — `services/rag_service.py`
 Retrieved chunks become a numbered `CONTEXT` block injected into a strict system prompt:

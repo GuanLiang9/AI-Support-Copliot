@@ -82,6 +82,8 @@ flowchart TB
 - **Destroy everything:** `make clean` (`docker compose down -v`) — removes volumes/data.
 
 ## Running without Docker (dev)
+
+### Option A — local Postgres, full fidelity
 ```bash
 # DB
 docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=copilot -e POSTGRES_USER=copilot \
@@ -94,3 +96,35 @@ DATABASE_URL=postgresql+psycopg://copilot:copilot@localhost:5432/copilot \
 cd frontend && pip install -r requirements.txt
 BACKEND_API_URL=http://localhost:8000 streamlit run app.py
 ```
+
+### Option B — zero-infra local mode (SQLite, no Postgres, no API key)
+For a quick run on a bare machine. Uses SQLite, torch-free hash embeddings and the `echo` LLM,
+so the full pipeline runs with **no database server and no external dependencies**.
+
+```bash
+python -m venv .venv && . .venv/Scripts/activate     # Windows; bin/activate on *nix
+pip install -r backend/requirements-dev.txt -r frontend/requirements.txt
+
+# backend/.env :  JWT_SECRET_KEY=<openssl rand -hex 32>
+#                 DATABASE_URL=sqlite:///./dev.db
+#                 LLM_PROVIDER=echo   EMBEDDING_PROVIDER=hash   EMBEDDING_DIM=256
+#                 RETRIEVAL_MIN_SCORE=0.0
+cd backend && uvicorn app.main:app --port 8000
+cd frontend && streamlit run app.py --server.port 8501
+```
+
+```mermaid
+flowchart LR
+    subgraph A["Option A — local Postgres"]
+        uA[uvicorn :8000] --> pgA[(Postgres + pgvector)]
+        stA[streamlit :8501] --> uA
+    end
+    subgraph B["Option B — zero-infra (SQLite)"]
+        uB[uvicorn :8000] --> dbB[(SQLite dev.db<br/>JSON vectors)]
+        stB[streamlit :8501] --> uB
+    end
+```
+
+> Option B trades retrieval/answer **quality** (hash embeddings + echo LLM) for **zero setup** —
+> it proves the plumbing. Use Docker or Option A with real providers for production-quality
+> answers. See the [Local dev section in the README](../README.md#-local-dev--no-docker-no-postgres-no-api-key).

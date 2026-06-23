@@ -13,7 +13,7 @@ sequenceDiagram
     participant DB as Postgres
     participant BG as BackgroundTask: run_ingestion
     participant ING as IngestionService
-    participant EMB as EmbeddingProvider
+    participant EMB as EmbeddingProvider<br/>(local | openai | hash)
 
     FE->>API: multipart file
     API->>DS: validate (type, size)
@@ -32,9 +32,13 @@ sequenceDiagram
         ING->>EMB: embed_documents(batch)
         EMB-->>ING: vectors
     end
-    ING->>DB: bulk insert chunks; status=indexed; indexed_at
+    ING->>DB: bulk insert chunks (pgvector | JSON);<br/>status=indexed; indexed_at
     Note over ING,DB: on error → status=failed, error captured
 ```
+
+> The embedding backend is chosen by `EMBEDDING_PROVIDER` via the provider factory, and vectors
+> are persisted to a `pgvector` column on PostgreSQL or a JSON column on SQLite (local dev) — the
+> ingestion code is identical either way.
 
 ## Status lifecycle
 ```mermaid

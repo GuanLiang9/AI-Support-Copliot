@@ -209,6 +209,8 @@ TEST_DATABASE_URL=postgresql+psycopg://postgres:pg@localhost:5433/postgres \
 | 10 | [Troubleshooting Guide](docs/10-troubleshooting-guide.md) |
 | 11 | [User Guide](docs/11-user-guide.md) |
 | 12 | [Admin Guide](docs/12-admin-guide.md) |
+| 13 | [Project Audit](docs/13-project-audit.md) — candid architecture/security/scalability/performance/cost/portfolio review with scores |
+| 14 | [Portfolio & Interview Kit](docs/14-portfolio-kit.md) — STAR résumé bullets, LinkedIn/GitHub copy, interview Q&A, plain-language component guide |
 
 ---
 
